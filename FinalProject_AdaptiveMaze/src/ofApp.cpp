@@ -1,4 +1,6 @@
 #include "ofApp.h"
+#include <commdlg.h>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -15,66 +17,83 @@ void ofApp::setup() {
     menu->AddPopupItem(file, "Open", false, false);
     menu->AddPopupItem(file, "Exit", false, false);
     HMENU view = menu->AddPopupMenu(bar, "View");
-    menu->AddPopupItem(view, "Show DFS", false, false);
-    menu->AddPopupItem(view, "Show BFS", false, false);
+    for (int i = 0; i < 9; ++i)
+        menu->AddPopupItem(view, lab::Player::title(i), false, false);
     menu->AddPopupItem(view, "Full screen", false, false);
     menu->SetWindowMenu();
 }
 
 void ofApp::appMenuFunction(std::string title, bool) {
     if (title == "Open") {
-        auto file = ofSystemLoadDialog("Select .maz file");
-        if (!file.bSuccess) return;
-        std::ifstream in(file.getPath());
-        if (!session.load(in)) ofSystemAlertDialog("Invalid maze file");
+        // Keep the path wide through both the Windows dialog and file open.
+        wchar_t path[32768] = {};
+        OPENFILENAMEW dialog = {};
+        dialog.lStructSize = sizeof(dialog);
+        dialog.hwndOwner = WindowFromDC(wglGetCurrentDC());
+        dialog.lpstrTitle = L"Select .maz file";
+        dialog.lpstrFilter = L"Maze (*.maz)\0*.maz\0All files\0*.*\0";
+        dialog.lpstrFile = path;
+        dialog.nMaxFile = _countof(path);
+        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+        if (!GetOpenFileNameW(&dialog)) {
+            if (CommDlgExtendedError())
+                ofSystemAlertDialog("Cannot open file dialog");
+            return;
+        }
+        std::ifstream in{std::filesystem::path(path)};
+        if (!in)
+            ofSystemAlertDialog("Cannot open maze file");
+        else if (!player.load(in))
+            ofSystemAlertDialog("Invalid maze file");
     }
-    if (title == "Exit") ofExit();
-    if (title == "Full screen") keyPressed('f');
-    if (title == "Show DFS" || title == "Show BFS") {
-        if (session.maze.rows.empty()) ofSystemAlertDialog("Open a maze first");
-        else run(title == "Show BFS");
-    }
-}
-
-void ofApp::run(bool bfs) {
-    session.run(bfs);
-    if (session.phase != adaptive::Session::Ready) return;
-    const auto& c = session.result;
-    const auto& r = c.selected;
-    std::ostringstream out;
-    out << (bfs ? "BFS" : "DFS") << " iterations " << r.iterations
-        << "  rooms " << r.rooms << "  length " << r.length()
-        << "  us " << r.microseconds << "\nFixed 24: mean " << c.mean
-        << "  max " << c.worst;
-    if (r.path.empty()) out << "  No path";
-    summary = out.str();
-    std::cout << summary << std::endl;
+    if (title == "Exit")
+        ofExit();
+    if (title == "Full screen")
+        keyPressed('f');
+    for (int i = 0; i < 9; ++i)
+        if (title == lab::Player::title(i)) {
+            if (player.session.maze.rows.empty())
+                ofSystemAlertDialog("Open a maze first");
+            else
+                player.choose(i);
+        }
 }
 
 void ofApp::keyPressed(int key) {
-    using State = adaptive::Session;
+    if (key >= 'A' && key <= 'Z')
+        key += 'a' - 'A';
+    auto &session = player.session;
     if (key == 'f' || (key == OF_KEY_ESC && fullscreen)) {
         fullscreen = !fullscreen;
-        if (fullscreen) menu->RemoveWindowMenu();
+        if (fullscreen)
+            menu->RemoveWindowMenu();
         ofSetFullscreen(fullscreen);
-        if (!fullscreen) menu->SetWindowMenu();
-    } else if (key == OF_KEY_ESC) ofExit();
-    if (session.maze.rows.empty()) return;
-    if (key == 'r') session.reset();
-    if (key == OF_KEY_UP) session.move(0);
-    if (key == OF_KEY_RIGHT) session.move(1);
-    if (key == OF_KEY_DOWN) session.move(2);
-    if (key == OF_KEY_LEFT) session.move(3);
-    if (key == ' ' && session.phase == State::Start) session.phase = State::Goal;
-    if (key == OF_KEY_RETURN && session.phase == State::Goal) {
-        session.phase = State::Ready;
-        run(session.bfs);
+        if (!fullscreen)
+            menu->SetWindowMenu();
+    } else if (key == OF_KEY_ESC)
+        ofExit();
+    if (session.maze.rows.empty())
+        return;
+    player.key(key);
+    if (key == OF_KEY_UP)
+        session.move(0);
+    if (key == OF_KEY_RIGHT)
+        session.move(1);
+    if (key == OF_KEY_DOWN)
+        session.move(2);
+    if (key == OF_KEY_LEFT)
+        session.move(3);
+    if (key == OF_KEY_RETURN) {
+        player.confirm();
+        if (!player.summary.empty())
+            std::cout << player.summary << std::endl;
     }
 }
 
 void ofApp::draw() {
+    const auto &session = player.session;
     using State = adaptive::Session;
-    const Maze& maze = session.maze;
+    const Maze &maze = session.maze;
     ofSetColor(30);
     if (maze.rows.empty()) {
         ofDrawBitmapString("File > Open", 10, 20);
@@ -82,32 +101,46 @@ void ofApp::draw() {
     }
     Cell a = session.start, b = session.goal;
     std::ostringstream line;
-    line << "Start (" << a.x << "," << a.y << ")  Goal (" << b.x << "," << b.y
-         << ")  " << (session.bfs ? "BFS" : "DFS") << "  R: reset";
+    line << "Start (" << a.x << "," << a.y << ")  Goal (" << b.x << "," << b.y << ")  "
+         << lab::Player::title(player.selection) << "  1-9: algorithm  r: reset";
     ofDrawBitmapString(line.str(), 10, 18);
-    ofDrawBitmapString(session.phase == State::Ready ? summary :
-        (session.phase == State::Start ? "Arrows + Space: start" : "Arrows + Enter: goal"), 10, 38);
-    const auto& result = session.result.selected;
+    ofDrawBitmapString(
+        session.phase == State::Ready
+            ? player.summary
+            : (session.phase == State::Start ? "Arrows + Space: start" : "Arrows + Enter: goal"),
+        10, 38);
+    if (!player.previous.empty())
+        ofDrawBitmapString("Previous: " + player.previous, 10, 73);
+    std::ostringstream playback;
+    playback << "p: replay/pause   n: step   +/- speed " << player.speed << "   edges " << player.visible
+             << "/" << player.count();
+    ofDrawBitmapString(playback.str(), 10, 92);
+    const auto &result = session.result.selected;
     int h = (int)maze.rows.size(), w = (int)maze.rows.front().size();
-    float scale = (std::min)((ofGetWidth()-20.f)/(w-1), (ofGetHeight()-90.f)/(h-1));
-    if (scale <= 0) return;
+    float scale = (std::min)((ofGetWidth() - 20.f) / (w - 1), (ofGetHeight() - 122.f) / (h - 1));
+    if (scale <= 0)
+        return;
     ofPushMatrix();
-    ofTranslate(10, 78);
+    ofTranslate(10, 108);
     ofScale(scale, scale);
     ofSetLineWidth(2);
     ofSetColor(60);
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            if (maze.rows[y][x] == '-') ofDrawLine(x-1, y, x+1, y);
-            if (maze.rows[y][x] == '|') ofDrawLine(x, y-1, x, y+1);
+            if (maze.rows[y][x] == '-')
+                ofDrawLine(x - 1, y, x + 1, y);
+            if (maze.rows[y][x] == '|')
+                ofDrawLine(x, y - 1, x, y + 1);
         }
     }
     ofSetColor(80, 180, 110);
-    for (const auto& e : result.edges)
+    for (size_t i = 0; i < player.visible; i++) {
+        const auto &e = result.edges[i];
         ofDrawLine(e.first.x, e.first.y, e.second.x, e.second.y);
+    }
     ofSetColor(210, 55, 40);
-    for (size_t i = 1; i < result.path.size(); i++) {
-        Cell a = result.path[i-1], b = result.path[i];
+    for (size_t i = 1; player.visible == player.count() && i < result.path.size(); i++) {
+        Cell a = result.path[i - 1], b = result.path[i];
         ofDrawLine(a.x, a.y, b.x, b.y);
     }
     ofSetColor(30, 90, 210);

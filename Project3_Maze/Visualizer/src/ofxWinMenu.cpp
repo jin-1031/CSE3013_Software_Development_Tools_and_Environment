@@ -30,6 +30,7 @@
 	21.02.17 - changed constructor to take the window handle
 	23.12.17 - Add WM_ENTERMENULOOP and WM_EXITMENULOOP
 	29.11.19 - Corrected SetClassLong > SetClassLongPtrA for 64 bits
+	31.12.26 - Use Unicode window procedures, restore missing arrow scan codes and retain x64 menu indices
 
 */
 #include "ofxWinMenu.h"
@@ -50,10 +51,10 @@ ofxWinMenu::ofxWinMenu(ofApp *app, HWND hwnd) {
 	pApp = app; // The ofApp class pointer
 
 	// Save the Openframeworks application window message procedure
-	ofAppWndProc = (WNDPROC)GetWindowLongPtrA(g_hwnd, GWLP_WNDPROC);
+	ofAppWndProc = (WNDPROC)GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC);
 
 	// Set our own window message procedure
-	SetWindowLongPtrA(g_hwnd, GWLP_WNDPROC, (LONG_PTR)ofxWinMenuWndProc);
+	SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, (LONG_PTR)ofxWinMenuWndProc);
 
 	// Set the Menu name
 	SetClassLongPtrA(g_hwnd, GCLP_MENUNAME, (LONG_PTR)"ofxWinMenu");
@@ -119,7 +120,7 @@ bool ofxWinMenu::AddPopupItem(HMENU hSubMenu, string ItemName, bool bChecked, bo
 {
 	if(g_hMenu && hSubMenu) {
 		int nItem = GetMenuItemCount(hSubMenu);
-		int itemID = itemIDs.size();
+		size_t itemID = itemIDs.size();
 		itemIDs.push_back(nItem);
 		subMenus.push_back(hSubMenu);
 		itemNames.push_back(ItemName);
@@ -200,10 +201,10 @@ bool ofxWinMenu::SetPopupItem(string ItemName, bool bChecked)
 {
 	if(g_hwnd == NULL || g_hMenu == NULL || !IsMenu(g_hMenu)) return false;
 
-	int nItems = itemIDs.size();
+	size_t nItems = itemIDs.size();
 	if(nItems > 0) {
 		// Find the item number
-		for(int i=0; i<nItems; i++) {
+		for(size_t i=0; i<nItems; i++) {
 			if(ItemName == itemNames.at(i)) {
 				// Which popup menu is the item in
 				HMENU hSubMenu = subMenus.at(i);
@@ -259,6 +260,15 @@ LRESULT CALLBACK ofxWinMenuWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 
 	switch (uMsg) {
 
+		// GLFW identifies arrows by scan code. Some input sources only supply the virtual key.
+		case WM_KEYDOWN:
+		case WM_KEYUP:
+			if(wParam >= VK_LEFT && wParam <= VK_DOWN && !(lParam & 0x00FF0000)) {
+				UINT scan = MapVirtualKeyW((UINT)wParam, MAPVK_VK_TO_VSC);
+				if(scan) lParam |= (LPARAM)(scan | 0x100) << 16;
+			}
+			break;
+
 		// Check For Windows system messages
 		case WM_SYSCOMMAND:
 
@@ -310,6 +320,6 @@ LRESULT CALLBACK ofxWinMenuWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 	}
 
 	// Pass unhandled messages on to the openframeworks application
-	return(CallWindowProc(ofAppWndProc, hWnd, uMsg, wParam, lParam));
+	return(CallWindowProcW(ofAppWndProc, hWnd, uMsg, wParam, lParam));
 
 }
