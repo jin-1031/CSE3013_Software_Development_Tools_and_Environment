@@ -19,7 +19,7 @@ void ofApp::draw() {
         ofDrawLine(a.x1, a.y1, b.x1, b.y1);
     }
     for (int i = 0; i < (int)scene.dots.size(); i++) {
-        ofSetColor(i == selection ? 255 : 0, 0, 0);
+        ofSetColor(i == scene.selection ? 255 : 0, 0, 0);
         ofDrawCircle(scene.dots[i].x1, scene.dots[i].y1, 10);
     }
 }
@@ -35,16 +35,14 @@ void ofApp::keyPressed(int key) {
             ofSystemAlertDialog("Invalid waterfall data");
             return;
         }
-        selection = 0;
         visible = false;
     }
     int n = (int)scene.dots.size();
     if (!n) return;
     if (key == 'd') visible = true;
     if (key == OF_KEY_LEFT || key == OF_KEY_RIGHT) {
-        selection = (selection + (key == OF_KEY_LEFT ? n - 1 : 1)) % n;
-        scene.path.clear();
+        scene.select(key == OF_KEY_LEFT ? -1 : 1);
     }
-    if (key == 's' && visible) scene.calculate_path(selection, ofGetHeight() - 40);
-    if (key == 'e') scene.path.clear();
+    if (key == 's' && visible) scene.calculate_path(scene.selection, ofGetHeight() - 40);
+    if (key == 'e') scene.stop();
 }

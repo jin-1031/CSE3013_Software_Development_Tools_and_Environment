@@ -4,6 +4,7 @@
 #include "../Week03_CPP_Class/Practice/RangeArray.h"
 #include "../Week04_Template/Stack.h"
 #include <cassert>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -21,6 +22,16 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    Str buffer(10), zero(""), reserved(buffer);
+    assert(buffer.length() == 0 && zero.length() == 0 && reserved.length() == 0);
+    std::strcpy(buffer.contents(), "0123456789");
+    assert(buffer.length() == 10);
+    buffer.contents()[3] = 0;
+    reserved = buffer;
+    buffer = buffer;
+    assert(buffer.length() == 3 && reserved.length() == 3 && !reserved.compare("012"));
+    reserved = "";
+    assert(!reserved.length() && buffer.length() == 3);
     Str a("hello"), b(a);
     a = a;
     a = a.contents() + 1;
@@ -60,6 +71,21 @@ int main(int argc, char **argv) {
     assert(water.load(empty, 20, 20) && water.path.empty());
     water.calculate_path(0, 20);
     assert(water.path.size() == 2);
+
+    std::istringstream two("0 2 1 1 3 3");
+    assert(water.load(two, 20, 20));
+    for (int j = 0; j < 4; ++j) {
+        water.calculate_path(water.selection, 20);
+        water.select(1);
+        assert(water.selection == j % 2 && !water.path.empty());
+        water.stop();
+        water.select(-1);
+        assert(water.selection != j % 2);
+    }
+    water.select(1);
+    water.calculate_path(1, 20);
+    std::istringstream reload("0 1 4 4");
+    assert(water.load(reload, 20, 20) && water.selection == 0 && water.path.empty());
 
     Maze maze;
     std::istringstream blocked("+-+-+\n|   |\n+-+-+\n| | |\n+-+-+\n");

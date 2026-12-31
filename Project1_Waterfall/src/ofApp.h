@@ -4,7 +4,6 @@
 
 class ofApp : public ofBaseApp {
     WaterLine scene;
-    int selection = 0;
     bool visible = false;
 public:
     void setup();

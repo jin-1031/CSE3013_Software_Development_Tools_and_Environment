@@ -1,13 +1,33 @@
 #!/usr/bin/env bash
 set -o pipefail
+mode=or
+case $1 in
+    --and|--or) mode=${1#--}; shift ;;
+    --) shift ;;
+esac
 if (( $# == 0 )); then
-    echo "Usage: phone keyword [keyword ...]" >&2
-    exit 1
+    echo "Usage: phone [--and|--or|--] keyword [keyword ...]" >&2
+    exit 2
 fi
-
-cd -- "$(dirname -- "$0")" || exit 1
+cd -- "$(dirname -- "$0")" || exit 2
 patterns=()
 for word in "$@"; do
+    if [[ -z $word || $word == *$'\n'* ]]; then exit 2; fi
     patterns+=(-e "$word")
 done
-grep -E "${patterns[@]}" -- mydata | awk -f display.awk
+if [[ $mode == or ]]; then
+    grep -E "${patterns[@]}" -- mydata | awk -f display.awk
+else
+    # 모든 패턴을 먼저 검사하고 파일 없이 한 행씩 교집합을 구한다.
+    grep -E "${patterns[@]}" /dev/null
+    if (( $? > 1 )); then exit 2; fi
+    awk -- '
+        BEGIN { n = ARGC; ARGC = 1 }
+        {
+            for (i = 1; i < n; i++) if ($0 !~ ARGV[i]) next
+            print
+            found = 1
+        }
+        END { if (!found) exit 1 }
+    ' "$@" < mydata | awk -f display.awk
+fi

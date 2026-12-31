@@ -11,6 +11,59 @@ def run(program, data=""):
     return subprocess.run([root / program], input=data, text=True, check=True,
                           capture_output=True, timeout=5).stdout
 
+def command(args, data="", cwd=None, code=0):
+    result = subprocess.run(args, input=data, text=True, cwd=cwd,
+                            capture_output=True, timeout=10)
+    assert result.returncode == code, (args, result.stderr, result.returncode)
+    return result.stdout
+
+phone = root / "Week01_AWK/phone"
+single = command([phone, "홍길동"])
+assert single == command([phone, "--and", "서울 마포구", "홍길동"])
+assert single == command([phone, "--or", "홍길동"])
+assert command([phone, "서울", "Andrew"]).count("name :") == 3
+assert not command([phone, "--and", "서울", "Andrew"], code=1)
+for args in [[], ["--and"], ["--or", ""], ["--and", "["]]:
+    command([phone, *args], code=2)
+
+script = root / "Week01_AWK/utol.sh"
+with tempfile.TemporaryDirectory() as folder:
+    base = Path(folder)
+    command([script], "\n", base)
+    command([script, base/"missing"], code=1)
+    names = ["A b", "-Dash", "한글Test", "x$*?[", ".Hidden", "No\nLine", "123"]
+    for i, name in enumerate(names):
+        (base/name).write_text(str(i))
+    (base/"Dir").mkdir()
+    (base/"Link").symlink_to("123")
+    insensitive = (base/"a B").exists()
+    command([script], "\n", base, int(insensitive))
+    for i, name in enumerate(names):
+        target = name if insensitive else name.swapcase()
+        assert target in [p.name for p in base.iterdir()]
+        assert (base/target).read_text() == str(i)
+    assert (base/"Dir").is_dir() and (base/"Link").is_symlink()
+    if not insensitive:
+        (base/"clash").write_text("1")
+        (base/"CLASH").write_text("2")
+    before = {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()}
+    command([script, base], code=1)
+    assert before == {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()}
+    print("utol case-insensitive filesystem:", insensitive)
+
+game = root / "Project2_Tetris/tetris"
+example = "0 1 2\n" + "..........\n"*22
+comparison = command([game, "--compare"], example)
+assert comparison.splitlines() == [
+    "basic x=0 y=20 rotation=0 value=200",
+    "modified x=0 y=20 rotation=0 value=2720",
+]
+assert comparison == command([game, "--compare"], example)
+command([game, "--compare"], "7 0 0\n", code=1)
+blocked = "0 1 2\n" + "##########\n"*22
+assert command([game, "--compare"], blocked).count("no move") == 2
+print(comparison.strip())
+
 assert "hello world" in run("Week02_Makefile_GDB/Practice/Build/exefile2")
 for i, value in [(1, "1.000000"), (2, "1.500000")]:
     assert value in run(f"Week02_Makefile_GDB/Practice/Debug/gdb{i}").splitlines()[1]

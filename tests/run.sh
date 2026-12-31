@@ -12,6 +12,8 @@ done
 g++ -std=c++17 -Wall -Wextra tests/logic.cpp Project1*/src/water_line.cpp \
     Week03*/Practice/{array,rangearray}.cpp Week03*/Assignment/str.cpp -o "$tmp/logic"
 gcc -std=c11 -O2 -Wall -Wextra tests/board.c -o "$tmp/board" ${LDLIBS:--lncurses}
+g++ -std=c++17 -O2 -Wall -Wextra tests/adaptive_maze.cpp -o "$tmp/adaptive"
+"$tmp/adaptive"
 cd "$tmp"
 "$root/Week01_AWK/phone" '서울 마포구' Andrew > contacts
 test "$(grep -c '^name :' contacts)" = 2
