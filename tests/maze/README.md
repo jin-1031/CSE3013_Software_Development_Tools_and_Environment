@@ -26,3 +26,12 @@ Adaptive는 멀어지는 한 걸음, 막다른 길, 회전을 0 또는 1로 나�
 A 뒤의 distance, dead, turn, mobility, look, branch, recent는 해당 요소를 하나씩 제외한다. weight와 depth는 가중치 또는 깊이를 고정한다. free와 tight는 후보별 조사 한도를 64개 또는 3개로 조정하고 cheap은 우선순위가 명확할 때 추가 조사를 생략한다.
 
 quick은 모든 파라미터를 점검한다. standard와 full은 대표 후보를 측정한다. bi는 양방향 BFS, astar는 A*, dijkstra는 단위 비용 최단 경로, greedy는 목적지까지의 거리만 우선하는 탐색이다. 우선순위 큐에서 같은 비용이면 시작점에서 더 멀리 온 방, 그 다음 방 번호 순으로 처리한다. 양방향 탐색의 expanded는 양쪽의 처리 횟수를 합산한다.
+
+P는 양 끝을 보호한 잎 제거, Z는 차수 2 통로 압축, C는 두 연산의 조합이다. 원본 좌표를 복원하고 간선 길이를 가중치로 쓴다. 압축 후 checks는 압축 간선 검사 횟수다. prep은 별도 미로 사본과 전처리 구축 시간, prepBytes는 그동안의 최대 동적 요청량이다. search 열은 전체 호출에서 prep을 뺀 값이므로 반환 및 정리 비용도 포함한다.
+
+```bash
+g++ -std=c++17 -O2 tests/maze/batch.cpp -o ../batch
+../batch > ../batch.csv
+```
+
+20×20, 시드 111에서 한 쌍 반복(repeat), 출발 고정(from), 양쪽 변경(pairs)을 비교한다. 등록한 10개 쌍을 순환하고 새 단말 집합마다 전처리를 다시 만든다. N은 전처리 없는 비교군이다. 1회 예열 후 3회씩 측정한다. total은 구축과 질의 시간의 합, break_even은 구축 시간 ÷ 질의당 절약 시간보다 큰 최소 정수다. 절약이 없으면 −1이다.

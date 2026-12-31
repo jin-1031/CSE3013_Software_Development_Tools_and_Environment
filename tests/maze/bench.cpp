@@ -1,5 +1,5 @@
 #include "world.h"
-#include "../../FinalProject_AdaptiveMaze/src/routes.h"
+#include "../../FinalProject_AdaptiveMaze/src/compact.h"
 #include <new>
 #include <cstddef>
 // 단일 스레드 벤치마크에서 요청한 동적 저장 공간만 센다.
@@ -30,6 +30,19 @@ __attribute__((noinline)) void operator delete(void *ptr) noexcept {
 void operator delete(void *p, size_t) noexcept { ::operator delete(p); }
 namespace lab {
 Run execute(const Maze &m, Cell a, Cell b, const string &name) {
+    if (name[0] == 'P' || name[0] == 'Z' || name[0] == 'C') {
+        auto t = Clock::now();
+        size_t base = meter::live;
+        Grid g(m);
+        int u = g.id(a), v = g.id(b);
+        Prepared graph(m, {u, v}, name[0] != 'Z', name[0] != 'P');
+        double prep = elapsed(t);
+        auto bytes = meter::peak - base;
+        auto result = graph.query(u, v, name.substr(1));
+        result.prep = prep;
+        result.prepBytes = bytes;
+        return result;
+    }
     if (name == "bi" || name == "astar" || name == "greedy" || name == "dijkstra")
         return route(m, a, b, name);
     static Workspace work;
@@ -93,6 +106,9 @@ void sample(const World &w, int a, int b, string kind, int seed, int repeats, bo
         names.push_back("D" + key);
         names.push_back("B" + key);
     } while (next_permutation(o.begin(), o.end()));
+    for (char c : string("PZC"))
+        for (string k : {"astar", "dijkstra", "Adaptive"})
+            names.push_back(c + k);
     for (string k : {"bi", "astar", "greedy", "dijkstra", "Acheap", "Aturn"})
         names.push_back(k);
     for (auto k : variants(sweep))
@@ -129,7 +145,9 @@ void sample(const World &w, int a, int b, string kind, int seed, int repeats, bo
             }
             int length = stats ? z.distance : r.length();
             if (!stats)
-                verify(w, a, b, ref, r, k[0] == 'B' || k[0] == 'b' || k == "astar" || k == "dijkstra");
+                verify(w, a, b, ref, r,
+                       k[0] == 'B' || k[0] == 'b' || k.find("astar") != string::npos ||
+                           k.find("dijkstra") != string::npos);
             if (i < 0 || !output)
                 continue;
             cout << kind << ',' << seed << ',' << w.w << ',' << w.h << ',' << a << ',' << b << ','

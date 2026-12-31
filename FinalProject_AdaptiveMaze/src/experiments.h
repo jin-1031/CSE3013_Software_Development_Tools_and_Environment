@@ -134,7 +134,16 @@ struct Workspace {
 inline bool memoryVariant(const string &key) {
     return key.size() > 1 && (key[0] == 'd' || key[0] == 'b') && key[1] == '_';
 }
-inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, Workspace &reusable) {
+struct Arc {
+    int end, offset, length;
+};
+struct Chains {
+    vector<int> begin;
+    vector<Arc> edges;
+    vector<unsigned char> steps;
+};
+inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, Workspace &reusable,
+                      const Chains *chains = nullptr) {
     Run z;
     auto &r = z.r;
     if (!inside(m, start) || !inside(m, goal))
@@ -340,11 +349,33 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
             f.mask &= ~(1u << dirs[0]);
         for (int i = 0; i < (bfs ? k : 1); i++) {
             int d = dirs[i], v = g.next(u, d);
-            mark(u, v, d);
-            ++r.rooms;
-            if (visual)
-                r.edges.emplace_back(g.cell(u), g.cell(v));
-            push(v);
+            if (chains) {
+                for (int j = chains->begin[u]; j < chains->begin[u + 1]; ++j) {
+                    auto e = chains->edges[j];
+                    if (chains->steps[e.offset] != d)
+                        continue;
+                    int from = u;
+                    for (int t = 0; t < e.length; t++) {
+                        int dir = chains->steps[e.offset + t];
+                        v = g.next(from, dir);
+                        if (visited(v))
+                            break;
+                        mark(from, v, dir);
+                        ++r.rooms;
+                        r.edges.emplace_back(g.cell(from), g.cell(v));
+                        from = v;
+                        if (t + 1 == e.length)
+                            push(v);
+                    }
+                    break;
+                }
+            } else {
+                mark(u, v, d);
+                ++r.rooms;
+                if (visual)
+                    r.edges.emplace_back(g.cell(u), g.cell(v));
+                push(v);
+            }
         }
     }
     return z;

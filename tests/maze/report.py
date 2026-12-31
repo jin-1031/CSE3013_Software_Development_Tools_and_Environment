@@ -49,7 +49,7 @@ with open(path + ".summary.csv","w") as f:
     out.writerow(["algo","kind","base"] + columns)
     print("algo mean p95 bytes stretch back probes")
     for name, samples in sorted(rows.items()):
-        base = "B" if name.startswith(("B","b","astar","bi","dijk","zip","prune")) else "D"
+        base = "B" if (name.startswith(("B","b")) or name.endswith(("astar","dijkstra"))) else "D"
         groups = defaultdict(list)
         for case,r in samples:
             groups[case[0]].append((case,r))
