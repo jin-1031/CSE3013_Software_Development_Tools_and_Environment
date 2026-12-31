@@ -1,5 +1,5 @@
 #include "world.h"
-#include "../../FinalProject_AdaptiveMaze/src/experiments.h"
+#include "../../FinalProject_AdaptiveMaze/src/routes.h"
 #include <new>
 #include <cstddef>
 // 단일 스레드 벤치마크에서 요청한 동적 저장 공간만 센다.
@@ -30,6 +30,8 @@ __attribute__((noinline)) void operator delete(void *ptr) noexcept {
 void operator delete(void *p, size_t) noexcept { ::operator delete(p); }
 namespace lab {
 Run execute(const Maze &m, Cell a, Cell b, const string &name) {
+    if (name == "bi" || name == "astar" || name == "greedy" || name == "dijkstra")
+        return route(m, a, b, name);
     static Workspace work;
     if (memoryVariant(name) || name[0] == 'L' || name[0] == 'A')
         return roomSearch(m, a, b, name, work);
@@ -91,8 +93,11 @@ void sample(const World &w, int a, int b, string kind, int seed, int repeats, bo
         names.push_back("D" + key);
         names.push_back("B" + key);
     } while (next_permutation(o.begin(), o.end()));
-    for (auto k : variants(sweep))
+    for (string k : {"bi", "astar", "greedy", "dijkstra", "Acheap", "Aturn"})
         names.push_back(k);
+    for (auto k : variants(sweep))
+        if (find(names.begin(), names.end(), k) == names.end())
+            names.push_back(k);
     for (int i = -1; i < repeats; i++) {
         shuffle(names.begin(), names.end(), rng);
         for (auto &k : names) {
@@ -124,7 +129,7 @@ void sample(const World &w, int a, int b, string kind, int seed, int repeats, bo
             }
             int length = stats ? z.distance : r.length();
             if (!stats)
-                verify(w, a, b, ref, r, k[0] == 'B' || k[0] == 'b');
+                verify(w, a, b, ref, r, k[0] == 'B' || k[0] == 'b' || k == "astar" || k == "dijkstra");
             if (i < 0 || !output)
                 continue;
             cout << kind << ',' << seed << ',' << w.w << ',' << w.h << ',' << a << ',' << b << ','
@@ -173,6 +178,6 @@ int main(int argc, char **argv) {
                 w = array<int, 4>{200, 200, 500, 1000}[i - 16];
             World x(w, w, kind, seed);
             auto [a, b] = x.query(i < 10 ? i : (i + 6) % 10, seed);
-            sample(x, a, b, kind, seed, mode == "quick" ? 2 : 3, mode != "full", true);
+            sample(x, a, b, kind, seed, mode == "quick" ? 2 : 3, mode == "quick", true);
         }
 }
