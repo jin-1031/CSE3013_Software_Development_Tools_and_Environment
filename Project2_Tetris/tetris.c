@@ -13,7 +13,12 @@ static void clearRanks(void) {
     score_number = 0;
 }
 
-int main(){
+static double recommendationSeconds;
+static size_t peakNodes;
+static int compareRecommendations(void);
+
+int main(int argc, char **argv){
+    if (argc == 2 && !strcmp(argv[1], "--compare")) return compareRecommendations();
 	int exit=0;
 
 	srand((unsigned)time(NULL));
@@ -44,7 +49,11 @@ static void updateRecommendation(void) {
     RecNode root = {0};
     memcpy(root.recField, field, sizeof(field));
     recommendY = -1;
+    struct timespec begin, end;
+    clock_gettime(CLOCK_MONOTONIC, &begin);
     modified_recommend(&root);
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    recommendationSeconds += end.tv_sec - begin.tv_sec + (end.tv_nsec - begin.tv_nsec) / 1e9;
     if (recommendY < 0) gameOver = TRUE;
 }
 
@@ -413,19 +422,23 @@ void DrawRecommend(int y, int x, int blockID, int rotation) {
     DrawBlock(y, x, blockID, rotation, 'R');
 }
 
-int modified_recommend(RecNode *root) {
+static int bestPlacement(RecNode *root, int weighted) {
+    if (!root || root->lv < 0 || root->lv >= BLOCK_NUM) return 0;
     const int rotations[] = {2, 4, 4, 4, 1, 2, 2};
     int id = nextBlock[root->lv], best = -1;
+    if (id < 0 || id >= NUM_OF_SHAPE) return 0;
     for (int rot = 0; rot < rotations[id]; rot++) {
         for (int x = 1 - BLOCK_WIDTH; x < WIDTH; x++) {
             if (!CheckToMove(root->recField, id, rot, 0, x)) continue;
             RecNode child = *root;
             child.lv++;
+            if ((size_t)child.lv + 1 > peakNodes) peakNodes = (size_t)child.lv + 1;
             int y = 0;
             while (CheckToMove(child.recField, id, rot, y + 1, x)) y++;
             int value = AddBlockToField(child.recField, id, rot, y, x);
-            value += DeleteLine(child.recField) * BLOCK_NUM + y * 40;
-            if (child.lv < BLOCK_NUM) value += modified_recommend(&child);
+            int lines = DeleteLine(child.recField);
+            value += weighted ? lines * BLOCK_NUM + y * 40 : lines;
+            if (child.lv < BLOCK_NUM) value += bestPlacement(&child, weighted);
             if (value > best || (value == best && !root->lv && y > recommendY)) {
                 best = value;
                 if (!root->lv) {
@@ -439,6 +452,49 @@ int modified_recommend(RecNode *root) {
     return best < 0 ? 0 : best;
 }
 
+int recommend(RecNode *root) { return bestPlacement(root, 0); }
+int modified_recommend(RecNode *root) { return bestPlacement(root, 1); }
+
+// 빈 보드 또는 표준 입력으로 받은 보드에 같은 블록 순서를 적용한다.
+static int compareRecommendations(void) {
+    RecNode root = {0};
+    for (int i = 0; i < BLOCK_NUM; ++i) {
+        if (scanf("%d", &nextBlock[i]) != 1 || nextBlock[i] < 0 ||
+            nextBlock[i] >= NUM_OF_SHAPE) return 1;
+    }
+    for (int row = 0; row < HEIGHT; ++row) {
+        for (int col = 0; col < WIDTH; ++col) {
+            char cell;
+            if (scanf(" %c", &cell) != 1 || (cell != '.' && cell != '#')) return 1;
+            root.recField[row][col] = cell == '#';
+        }
+    }
+    for (int weighted = 0; weighted <= 1; ++weighted) {
+        recommendY = -1;
+        int value = weighted ? modified_recommend(&root) : recommend(&root);
+        printf("%s ", weighted ? "modified" : "basic");
+        if (recommendY < 0) puts("no move");
+        else printf("x=%d y=%d rotation=%d value=%d\n", recommendX, recommendY, recommendR, value);
+    }
+    return 0;
+}
+
+static double efficiency(int points, double cost) {
+    return cost > 0 ? points / cost : 0;
+}
+
+static void showStats(double elapsed) {
+    size_t bytes = peakNodes * sizeof(RecNode);
+    clear();
+    printw("Play: %.3f s   Score: %d\n", elapsed, score);
+    printw("Recommendation: %.6f s\n", recommendationSeconds);
+    printw("Peak nodes (estimate): %zu bytes\n", bytes);
+    printw("Time efficiency: %.3f points/s\n", efficiency(score, recommendationSeconds));
+    printw("Space efficiency: %.6f points/byte\n", efficiency(score, bytes));
+    printw("Press any key");
+    getch();
+}
+
 static long long milliseconds(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -448,6 +504,9 @@ static long long milliseconds(void) {
 // 입력과 낙하를 같은 루프에서 처리하여 화면과 필드를 동시에 갱신하지 않는다.
 static void runGame(int automatic) {
     clear();
+    recommendationSeconds = 0;
+    peakNodes = 1;
+    long long start = milliseconds();
     InitTetris();
     int interval = automatic ? 5 : 1000;
     long long deadline = milliseconds() + interval;
@@ -460,7 +519,11 @@ static void runGame(int automatic) {
         long long left = deadline - milliseconds();
         timeout(left > 0 ? (int)left : 0);
         int cmd = GetCommand();
-        if (cmd == QUIT) { timeout(-1); return; }
+        if (cmd == QUIT) {
+            timeout(-1);
+            if (automatic) showStats((milliseconds() - start) / 1000.0);
+            return;
+        }
         if (!automatic) ProcessCommand(cmd);
         if (milliseconds() >= deadline) {
             if (automatic) {
@@ -473,9 +536,11 @@ static void runGame(int automatic) {
         }
     }
     timeout(-1);
+    double elapsed = (milliseconds() - start) / 1000.0;
     move(HEIGHT / 2, 1);
     printw("Game Over");
     getch();
+    if (automatic) showStats(elapsed);
     newRank(score);
 }
 

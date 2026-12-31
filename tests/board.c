@@ -16,6 +16,15 @@ int main(void) {
         assert(CheckToMove(field, i, recommendR, recommendY, recommendX));
         assert(!CheckToMove(field, i, recommendR, recommendY+1, recommendX));
     }
+    RecNode root = {0};
+    for (int i = 0; i < BLOCK_NUM; ++i) nextBlock[i] = 0;
+    assert(recommend(&root) > 0);
+    assert(CheckToMove(field, 0, recommendR, recommendY, recommendX));
+    assert(modified_recommend(&root) > 0 && peakNodes == BLOCK_NUM+1);
+    assert(!memcmp(root.recField, field, sizeof(field)));
+    root.lv = BLOCK_NUM;
+    assert(!recommend(&root) && !modified_recommend(&root));
+    assert(efficiency(10, 0) == 0 && efficiency(10, 2) == 5);
     memset(field, 1, sizeof(field));
     blockY = -1;
     BlockDown();

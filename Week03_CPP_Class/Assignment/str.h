@@ -2,7 +2,7 @@
 
 class Str {
     char *str;
-    int len;
+    int capacity;
 public:
     Str(int length);
     Str(const char *text);

@@ -16,7 +16,12 @@
 #define NUM_OF_ROTATE	4
 #define BLOCK_HEIGHT	4
 #define BLOCK_WIDTH	4
-#define BLOCK_NUM	3
+#ifndef BLOCK_NUM
+#define BLOCK_NUM 3
+#endif
+#if BLOCK_NUM < 3
+#error "Two previews and the current block require BLOCK_NUM >= 3"
+#endif
 
 #define MENU_PLAY '1'
 #define MENU_RANK '2'
@@ -196,6 +201,7 @@ void newRank(int score);
 void DrawRecommend(int y, int x, int blockID,int blockRotate);
 
 
+int recommend(RecNode *root);
 int modified_recommend(RecNode *root);
 
 void recommendedPlay();

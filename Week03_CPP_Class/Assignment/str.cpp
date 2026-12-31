@@ -4,17 +4,17 @@
 #include <stdexcept>
 #include <climits>
 
-Str::Str(int length) : len(length) {
+Str::Str(int length) : capacity(length) {
     if (length < 0) throw std::invalid_argument("Negative length");
-    str = new char[(size_t)length + 1]();
+    str = new char[(size_t)capacity + 1]();
 }
 
-Str::Str(const char *text) : str(nullptr), len(0) { *this = text; }
-Str::Str(const Str& other) : Str(other.len) {
-    std::memcpy(str, other.str, (size_t)len + 1);
+Str::Str(const char *text) : str(nullptr), capacity(0) { *this = text; }
+Str::Str(const Str& other) : Str(other.capacity) {
+    std::memcpy(str, other.str, (size_t)capacity + 1);
 }
 Str::~Str() { delete[] str; }
-int Str::length() const { return len; }
+int Str::length() const { return static_cast<int>(std::strlen(str)); }
 char *Str::contents() { return str; }
 const char *Str::contents() const { return str; }
 
@@ -33,7 +33,7 @@ Str& Str::operator=(const char *text) {
     std::memcpy(copy, text, size + 1);
     delete[] str;
     str = copy;
-    len = (int)size;
+    capacity = (int)size;
     return *this;
 }
 
@@ -41,7 +41,7 @@ Str& Str::operator=(const Str& other) {
     if (this != &other) {
         Str copy(other);
         std::swap(str, copy.str);
-        std::swap(len, copy.len);
+        std::swap(capacity, copy.capacity);
     }
     return *this;
 }
