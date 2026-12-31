@@ -31,7 +31,7 @@ void operator delete(void *p, size_t) noexcept { ::operator delete(p); }
 namespace lab {
 Run execute(const Maze &m, Cell a, Cell b, const string &name) {
     static Workspace work;
-    if (memoryVariant(name))
+    if (memoryVariant(name) || name[0] == 'L')
         return roomSearch(m, a, b, name, work);
     bool bfs = name[0] == 'B';
     Order o = standard;

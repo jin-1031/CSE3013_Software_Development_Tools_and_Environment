@@ -32,6 +32,82 @@ struct Grid {
         return m.rows[p.y + step[d].y / 2][p.x + step[d].x / 2] == ' ';
     }
 };
+struct Probe {
+    int best, last, depth = 0, fan = 0, first = 0;
+    bool goal = false, dead = false;
+};
+struct Preview {
+    vector<unsigned> tag;
+    unsigned token = 0;
+    template <class Seen>
+    Probe inspect(const Grid &g, int v, int b, int depth, int budget, Seen seen, Run &z) {
+        if (tag.empty())
+            tag.resize(g.n);
+        if (++token == 0) {
+            fill(tag.begin(), tag.end(), 0);
+            token = 1;
+        }
+        // 국소 FIFO의 표시는 실제 방문 배열에 쓰지 않는다.
+        pair<int, int> todo[64];
+        todo[0] = {v, 1};
+        tag[v] = token;
+        int n = 1;
+        Probe p{g.dist(v, b), g.dist(v, b)};
+        for (int i = 0; i < n; i++) {
+            auto [u, l] = todo[i];
+            ++z.extra;
+            int dist = g.dist(u, b);
+            p.best = min(p.best, dist);
+            if (l > p.depth) {
+                p.depth = l;
+                p.last = dist;
+            } else
+                p.last = min(p.last, dist);
+            if (!dist) {
+                p.goal = true;
+                break;
+            }
+            int fan = 0;
+            for (int d = 0; d < 4; d++) {
+                ++z.checks;
+                if (!g.open(u, d))
+                    continue;
+                int t = g.next(u, d);
+                if (seen(t) || tag[t] == token)
+                    continue;
+                ++fan;
+                if (l < depth && n < budget) {
+                    tag[t] = token;
+                    todo[n++] = {t, l + 1};
+                }
+            }
+            if (i == 0)
+                p.first = fan;
+            if (l == depth)
+                p.fan += fan;
+        }
+        p.dead = !p.goal && n < budget && p.fan == 0;
+        return p;
+    }
+};
+inline double score(const Probe &p, int start, int nearDist, char rule) {
+    if (p.goal)
+        return -1e8 + p.depth;
+    switch (rule) {
+    case 'm':
+        return p.best;
+    case 'l':
+        return p.last;
+    case 'r':
+        return double(p.last - start) / p.depth;
+    case 'x':
+        return nearDist + 4 * p.dead;
+    case 'f':
+        return nearDist - 0.5 * p.fan;
+    default:
+        return nearDist;
+    }
+}
 struct Frame {
     int u;
     unsigned mask = 15;
@@ -66,7 +142,10 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
     Grid g(m);
     int a = g.id(start), b = g.id(goal);
     bool bfs = key[0] == 'b';
-    string mode = key.substr(2);
+    bool look = key[0] == 'L';
+    Preview preview;
+    string mode = look ? "fast" : key.substr(2);
+    int depth = look ? stoi(key.substr(2)) : 1;
     bool reuse = mode == "reuse", frames = mode == "frame" || (!bfs && mode == "fast"),
          linear = mode != "deque" && !(bfs && mode == "fast"), sorted = mode == "sort" || mode == "fast";
     bool visual = mode != "stats" && mode != "path";
@@ -198,6 +277,22 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
             for (int j = 0; j < k; j++)
                 dirs[j] = tmp[j < left ? j : k - 1 - (j - left)];
         }
+        if (look && k > 1) {
+            auto startTime = Clock::now();
+            double best = 1e12;
+            int choice = 0;
+            for (int j = 0; j < k; j++) {
+                int v = g.next(u, dirs[j]);
+                auto probe = preview.inspect(g, v, b, depth, 64, visited, z);
+                double cost = score(probe, g.dist(u, b), g.dist(v, b), key[1]);
+                if (cost < best) {
+                    best = cost;
+                    choice = j;
+                }
+            }
+            swap(dirs[0], dirs[choice]);
+            z.look += elapsed(startTime);
+        }
         if (bfs)
             pop();
         else if (frames)
@@ -224,6 +319,10 @@ inline vector<string> variants(bool sweep) {
                  {"cell", "id", "reuse", "deque", "reserve", "frame", "sort", "stats", "path"})
                 v.push_back(family + k);
     }
+    if (sweep)
+        for (char c : string("mlrxfg"))
+            for (int d : {1, 2, 3, 4, 5, 8, 12})
+                v.push_back(string("L") + c + to_string(d));
     return v;
 }
 } // namespace lab
