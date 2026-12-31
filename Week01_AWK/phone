@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -o pipefail
+if (( $# == 0 )); then
+    echo "Usage: phone keyword [keyword ...]" >&2
+    exit 1
+fi
+
+cd -- "$(dirname -- "$0")" || exit 1
+patterns=()
+for word in "$@"; do
+    patterns+=(-e "$word")
+done
+grep -E "${patterns[@]}" -- mydata | awk -f display.awk
