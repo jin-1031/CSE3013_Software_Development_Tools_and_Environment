@@ -1,6 +1,8 @@
-# 분할 컴파일과 링크
+# 2주차 실습. 분할 컴파일과 링크
 
-[Makefile](Makefile)은 main.c, film.c, director.c를 각각 목적 파일로 컴파일한 뒤 exefile2로 링크한다. 실행문은 main.c에만 있다. film.c와 director.c는 개별 컴파일 과정을 확인하기 위한 파일이다.
+[Makefile](Makefile)은 `main.o`, `film.o`, `director.o`를 링크하여 `exefile2`를 생성한다. 출력 코드는 [main.c](main.c)에만 작성하였다. 나머지 두 파일은 각각 독립적으로 컴파일하는 과정을 확인하기 위해 두었다.
+
+## 실행 예시
 
 ```bash
 make
@@ -8,4 +10,4 @@ make
 make clean
 ```
 
-실행 결과는 `hello world!`이다.
+프로그램은 `hello world!`를 출력한다. `make clean`은 실행 파일과 목적 파일, 헤더 의존성 파일을 삭제한다.
