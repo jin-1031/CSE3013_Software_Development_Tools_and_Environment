@@ -4,7 +4,7 @@
 
 ## 빌드 및 실행
 
-Windows용 openFrameworks Project Generator로 Visual Studio 2022 프로젝트를 만들고 C++17을 사용한다. 저장소에서 다음 파일을 **기존 항목으로 추가**한다. 상대 경로로 공통 헤더를 참조하므로 저장소의 디렉터리 구조를 유지한다.
+Windows용 openFrameworks 0.12.1의 Visual Studio 2022 x64 템플릿을 사용한다. SDK의 `apps/myApps/emptyExample`을 별도 폴더에 복사하거나 Project Generator로 프로젝트를 만든다. Visual Studio에서 Release와 x64를 선택하고 v143 도구 집합과 템플릿의 C++ 표준 설정(`/std:c++latest`)을 유지한다. 앱 프로젝트의 C/C++ 추가 옵션에 `/utf-8`을 지정한다. 상대 경로로 공통 헤더를 참조하므로 저장소의 디렉터리 구조를 유지하고 다음 파일을 **기존 항목으로 추가**한다.
 
 - [src](src/)의 main.cpp, ofApp.cpp와 헤더 파일을 사용한다. 생성기가 만든 동명의 기본 소스는 빌드 대상에서 제외한다.
 - [ofxWinMenu.cpp](../Project3_Maze/Visualizer/src/ofxWinMenu.cpp)를 함께 컴파일한다. Project 3의 main.cpp와 ofApp.cpp는 포함하지 않는다.
@@ -68,4 +68,8 @@ x64에서 실행하고 File → Open으로 [예제](data/sample.maz) 또는 [생
 
 [통로 압축과 가지치기](src/compact.h)는 별도 벤치마크에서 측정한다. 두 전처리를 함께 적용한 A*의 단일 호출은 평균 4888μs였고 이 중 3858μs를 전처리에 사용했다. 이미 정해진 여러 좌표 쌍을 같은 미로에서 반복할 때는 구축 비용을 나누어 부담할 수 있다. 등록하지 않은 시작점이나 도착점에는 전처리를 다시 수행해야 한다.
 
-자동 검증은 그래픽 독립 탐색과 [모드 전환 및 재생 상태](../tests/maze/playback.cpp)를 대상으로 한다. 실제 Windows 메뉴와 화면 출력은 별도 확인이 필요하다.
+## 실행 검증
+
+자동 검증은 그래픽 독립 탐색과 [모드 전환 및 재생 상태](../tests/maze/playback.cpp)를 대상으로 한다. Windows에서는 위 환경에서 빌드한 Release x64 앱으로 별도 확인했다.
+
+예제 미로를 한글과 공백이 포함된 파일명으로 열고 (1, 1)에서 (5, 5)까지 탐색했다. BFS, 양방향 BFS, A*, Dijkstra의 경로 길이는 6이었다. 맨해튼 DFS, Greedy, 방 단위 DFS, 선행 DFS, 적응형 DFS의 경로 길이는 8이었다. View 메뉴와 숫자 키로 모드를 전환하고 방문 통로와 최종 경로, 직전 결과를 확인했다. BFS에서 한 단계 진행하면 간선 11개 중 하나가 표시되고 재생이 끝나면 최종 경로가 나타났다. 잘못된 형식의 파일을 선택하면 경고가 표시되고 기존 좌표와 탐색 결과가 유지됐다.

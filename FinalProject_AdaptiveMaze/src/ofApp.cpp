@@ -1,4 +1,6 @@
 #include "ofApp.h"
+#include <commdlg.h>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -23,11 +25,25 @@ void ofApp::setup() {
 
 void ofApp::appMenuFunction(std::string title, bool) {
     if (title == "Open") {
-        auto file = ofSystemLoadDialog("Select .maz file");
-        if (!file.bSuccess)
+        // Keep the path wide through both the Windows dialog and file open.
+        wchar_t path[32768] = {};
+        OPENFILENAMEW dialog = {};
+        dialog.lStructSize = sizeof(dialog);
+        dialog.hwndOwner = WindowFromDC(wglGetCurrentDC());
+        dialog.lpstrTitle = L"Select .maz file";
+        dialog.lpstrFilter = L"Maze (*.maz)\0*.maz\0All files\0*.*\0";
+        dialog.lpstrFile = path;
+        dialog.nMaxFile = _countof(path);
+        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+        if (!GetOpenFileNameW(&dialog)) {
+            if (CommDlgExtendedError())
+                ofSystemAlertDialog("Cannot open file dialog");
             return;
-        std::ifstream in(file.getPath());
-        if (!player.load(in))
+        }
+        std::ifstream in{std::filesystem::path(path)};
+        if (!in)
+            ofSystemAlertDialog("Cannot open maze file");
+        else if (!player.load(in))
             ofSystemAlertDialog("Invalid maze file");
     }
     if (title == "Exit")
@@ -44,6 +60,8 @@ void ofApp::appMenuFunction(std::string title, bool) {
 }
 
 void ofApp::keyPressed(int key) {
+    if (key >= 'A' && key <= 'Z')
+        key += 'a' - 'A';
     auto &session = player.session;
     if (key == 'f' || (key == OF_KEY_ESC && fullscreen)) {
         fullscreen = !fullscreen;

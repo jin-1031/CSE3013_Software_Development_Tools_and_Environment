@@ -19,7 +19,7 @@ struct Run {
 struct Grid {
     const Maze &m;
     int w, n;
-    explicit Grid(const Maze &x) : m(x), w(x.rows[0].size() / 2), n(w * int(x.rows.size() / 2)) {}
+    explicit Grid(const Maze &x) : m(x), w(int(x.rows[0].size() / 2)), n(w * int(x.rows.size() / 2)) {}
     int id(Cell c) const { return c.y / 2 * w + c.x / 2; }
     Cell cell(int u) const { return {2 * (u % w) + 1, 2 * (u / w) + 1}; }
     int dist(int u, int v) const { return abs(u % w - v % w) + abs(u / w - v / w); }
