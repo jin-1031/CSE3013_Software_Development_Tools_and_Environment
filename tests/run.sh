@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
+python3 -B tests/maze/test_measurements.py
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 

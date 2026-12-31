@@ -5,22 +5,23 @@ import sys
 from collections import defaultdict
 from statistics import mean, median
 
+from measurements import FIXED, baseline, measurements
+
 path = sys.argv[1]
 rows = defaultdict(list)
 by_case = defaultdict(dict)
-with open(path) as f:
-    for row in csv.DictReader(f):
-        algo = row.pop("algo")
-        kind = row.pop("kind")
-        r = {k: float(v) for k, v in row.items()}
-        case = kind, r["seed"], r["rep"]
-        by_case[case][algo] = r
-        rows[algo].append((case, r))
+mode = sys.argv[2] if len(sys.argv) > 2 else None
+for row in measurements(path, mode):
+    algo = row.pop("algo")
+    kind = row.pop("kind")
+    r = {k: float(v) for k, v in row.items()}
+    case = kind, r["seed"], r["rep"]
+    by_case[case][algo] = r
+    rows[algo].append((case, r))
 
 for case, group in by_case.items():
     for family in "DB":
-        fixed = [k for k in group if k.startswith(family) and len(k) == 5]
-        assert len(fixed) == 24
+        fixed = [k for k in group if k in FIXED and k.startswith(family)]
         for label, fn in [("best", min), ("worst", max)]:
             k = fn(fixed, key=lambda key: group[key]["total"])
             rows[family + label].append((case, group[k]))
@@ -49,7 +50,7 @@ with open(path + ".summary.csv","w") as f:
     out.writerow(["algo","kind","base"] + columns)
     print("algo mean p95 bytes stretch back probes")
     for name, samples in sorted(rows.items()):
-        base = "B" if (name.startswith(("B","b")) or name.endswith(("astar","dijkstra"))) else "D"
+        base = baseline(name)
         groups = defaultdict(list)
         for case,r in samples:
             groups[case[0]].append((case,r))
