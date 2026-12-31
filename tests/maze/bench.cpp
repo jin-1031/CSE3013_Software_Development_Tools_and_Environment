@@ -20,7 +20,7 @@ void *operator new(size_t n) {
     ++calls;
     return p + 1;
 }
-void operator delete(void *ptr) noexcept {
+__attribute__((noinline)) void operator delete(void *ptr) noexcept {
     if (!ptr)
         return;
     auto h = static_cast<meter::Header *>(ptr) - 1;
@@ -30,6 +30,9 @@ void operator delete(void *ptr) noexcept {
 void operator delete(void *p, size_t) noexcept { ::operator delete(p); }
 namespace lab {
 Run execute(const Maze &m, Cell a, Cell b, const string &name) {
+    static Workspace work;
+    if (memoryVariant(name))
+        return roomSearch(m, a, b, name, work);
     bool bfs = name[0] == 'B';
     Order o = standard;
     if (name.size() == 5)
@@ -41,7 +44,7 @@ Run execute(const Maze &m, Cell a, Cell b, const string &name) {
 }
 void baselineMetrics(Run &s, const World &w, int a, bool bfs) {
     auto &r = s.r;
-    s.expanded = r.rooms - !r.path.empty();
+    s.expanded = bfs ? r.iterations : r.rooms - !r.path.empty();
     s.checks = 4 * r.iterations;
     s.back = bfs ? 0 : r.iterations - r.rooms + 1;
     s.peak = 1;
@@ -104,14 +107,31 @@ void sample(const World &w, int a, int b, string kind, int seed, int repeats, bo
             if (original)
                 baselineMetrics(z, w, a, k[0] == 'B');
             auto &r = z.r;
-            verify(w, a, b, ref, r, k[0] == 'B');
+            bool stats = k.find("_stats") != string::npos;
+            if (memoryVariant(k) && i < 0) {
+                auto expected = search(w.m, p, q, k[0] == 'b', true);
+                assert(expected.rooms == r.rooms && expected.iterations == r.iterations &&
+                       expected.length() == z.distance);
+                if (!stats && k.find("_path") == string::npos) {
+                    assert(expected.edges.size() == r.edges.size());
+                    for (size_t j = 0; j < r.edges.size(); j++)
+                        assert(w.id(expected.edges[j].first) == w.id(r.edges[j].first) &&
+                               w.id(expected.edges[j].second) == w.id(r.edges[j].second));
+                }
+                if (!stats)
+                    for (int j = 0; j <= z.distance; j++)
+                        assert(w.id(expected.path[j]) == w.id(r.path[j]));
+            }
+            int length = stats ? z.distance : r.length();
+            if (!stats)
+                verify(w, a, b, ref, r, k[0] == 'B' || k[0] == 'b');
             if (i < 0 || !output)
                 continue;
             cout << kind << ',' << seed << ',' << w.w << ',' << w.h << ',' << a << ',' << b << ','
                  << meta << ',' << i << ',' << k << ',' << us << ',' << z.prep << ',' << us - z.prep
                  << ',' << r.rooms << ',' << z.expanded << ',' << z.checks << ',' << z.back << ','
-                 << z.peak << ',' << bytes << ',' << alloc << ',' << r.length() << ',' << ref << ','
-                 << (ref > 0    ? double(r.length()) / ref
+                 << z.peak << ',' << bytes << ',' << alloc << ',' << length << ',' << ref << ','
+                 << (ref > 0    ? double(length) / ref
                      : ref == 0 ? 1
                                 : -1)
                  << ',' << z.extra << ',' << z.look << ',' << z.expanded + z.extra << ',' << z.prepBytes
@@ -126,6 +146,12 @@ int main(int argc, char **argv) {
     if (mode != "quick" && mode != "standard" && mode != "full" && mode != "test")
         return 2;
     if (mode == "test") {
+        Workspace reuse;
+        reuse.begin(1);
+        reuse.stamp[0] = 1;
+        reuse.generation = numeric_limits<unsigned>::max();
+        reuse.begin(1);
+        assert(!reuse.stamp[0] && reuse.generation == 1);
         for (auto kind : types)
             for (auto [w, h] : vector<pair<int, int>>{{1, 1}, {1, 12}, {12, 1}, {7, 12}, {16, 16}}) {
                 World x(w, h, kind, 4);
