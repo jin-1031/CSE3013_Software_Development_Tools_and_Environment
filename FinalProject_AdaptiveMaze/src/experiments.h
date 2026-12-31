@@ -142,10 +142,12 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
     Grid g(m);
     int a = g.id(start), b = g.id(goal);
     bool bfs = key[0] == 'b';
-    bool look = key[0] == 'L';
+    bool adapt = key[0] == 'A', look = key[0] == 'L' || adapt;
+    double recent = 0;
+    int previous = -1;
     Preview preview;
     string mode = look ? "fast" : key.substr(2);
-    int depth = look ? stoi(key.substr(2)) : 1;
+    int depth = look && !adapt ? stoi(key.substr(2)) : 1;
     bool reuse = mode == "reuse", frames = mode == "frame" || (!bfs && mode == "fast"),
          linear = mode != "deque" && !(bfs && mode == "fast"), sorted = mode == "sort" || mode == "fast";
     bool visual = mode != "stats" && mode != "path";
@@ -249,6 +251,8 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
             for (int d = 0; d < 4; d++)
                 if ((f.mask & (1u << d)) && !visited(g.next(u, d)))
                     dirs[k++] = d;
+        if (adapt)
+            recent = recent * .875 + .125 * (!k);
         if (!k) {
             pop();
             if (!bfs)
@@ -277,7 +281,44 @@ inline Run roomSearch(const Maze &m, Cell start, Cell goal, const string &key, W
             for (int j = 0; j < k; j++)
                 dirs[j] = tmp[j < left ? j : k - 1 - (j - left)];
         }
-        if (look && k > 1) {
+        if (adapt && k > 1) {
+            auto t = Clock::now();
+            previous = u == a ? -1 : (s.directions[u] ^ 2);
+            bool tied = g.dist(g.next(u, dirs[0]), b) == g.dist(g.next(u, dirs[1]), b);
+            bool costly = z.extra > z.expanded * 2 + 8;
+            bool branch = key != "Abranch" && k >= 3;
+            double stress = key == "Arecent" ? 0 : recent;
+            bool fixed = key == "Adepth", variable = key != "Aweight";
+            int levels = fixed ? 3 : 1 + (tied ? 1 : 0) + branch + (stress > .25 ? 2 : 0);
+            if (key != "Afree" && costly && !fixed)
+                levels = 1;
+            int budget = key == "Afree" ? 64 : (key == "Atight" ? 3 : 8);
+            double best = 1e9;
+            int winner = 0;
+            if (key == "Acheap" && !tied && stress < .2)
+                levels = 0;
+            for (int j = 0; levels && j < k; j++) {
+                int d = dirs[j], v = g.next(u, d);
+                auto p = preview.inspect(g, v, b, levels, budget, visited, z);
+                double away = (g.dist(v, b) - g.dist(u, b) + 1) / 2.;
+                double risk = p.dead ? 1. : 0., turn = (previous >= 0 && d != previous),
+                       mobility = p.first / 3.;
+                double ahead = double(p.best - g.dist(u, b)) / levels;
+                double cost = (key == "Adistance" ? 0 : away) +
+                              (key == "Adead" ? 0 : risk * (variable ? 1.25 + stress : 1.25)) +
+                              (key == "Aturn" ? 0 : .12 * turn) -
+                              (key == "Amobility" ? 0 : .20 * mobility) +
+                              (key == "Alook" ? 0 : (variable ? .65 + stress : .65) * ahead);
+                if (p.goal)
+                    cost = -100 + p.depth;
+                if (cost < best) {
+                    best = cost;
+                    winner = j;
+                }
+            }
+            swap(dirs[0], dirs[winner]);
+            z.look += elapsed(t);
+        } else if (look && k > 1) {
             auto startTime = Clock::now();
             double best = 1e12;
             int choice = 0;
@@ -319,10 +360,17 @@ inline vector<string> variants(bool sweep) {
                  {"cell", "id", "reuse", "deque", "reserve", "frame", "sort", "stats", "path"})
                 v.push_back(family + k);
     }
+    v.push_back("Adaptive");
+    v.push_back("Lm2");
+    if (sweep)
+        for (string k : {"distance", "dead", "turn", "mobility", "look", "branch", "recent", "weight",
+                         "depth", "free", "tight", "cheap"})
+            v.push_back("A" + k);
     if (sweep)
         for (char c : string("mlrxfg"))
             for (int d : {1, 2, 3, 4, 5, 8, 12})
-                v.push_back(string("L") + c + to_string(d));
+                if (c != 'm' || d != 2)
+                    v.push_back(string("L") + c + to_string(d));
     return v;
 }
 } // namespace lab
